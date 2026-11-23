@@ -2,7 +2,7 @@
   color-scheme: dark;
   --bg: #0a1120; --panel: #121c30; --line: #25324d;
   --text: #e8eef9; --mute: #94a1ba;
-  --cctv: #00f0ff; --bell: #b8ff1f; --police: #ff3df0; --cafe: #5ac8fa; --restaurant: #ff9f43; --route: #ffd84d;
+  --cctv: #00f0ff; --bell: #b8ff1f; --cafe: #5ac8fa; --restaurant: #ff9f43; --route: #ffd84d;
   --call: #e8575d; --guard: #3b7cf0;
   --st: env(safe-area-inset-top, 0px); --sb: env(safe-area-inset-bottom, 0px);
 }
@@ -35,12 +35,25 @@ h1 { margin: 0 0 8px; font-size: 17px; font-weight: 700; letter-spacing: -.01em;
 .dot { width: 11px; height: 11px; background: var(--c); box-shadow: 0 0 8px var(--c); display: inline-block; }
 .cctv   { --c: var(--cctv);   border-radius: 50%; }
 .bell   { --c: var(--bell);   transform: rotate(45deg) scale(.85); }
-.police { --c: var(--police); border-radius: 3px; }
 .cafe, .restaurant {
   clip-path: polygon(50% 0%, 61% 35%, 98% 35%, 68% 57%, 79% 91%, 50% 70%, 21% 91%, 32% 57%, 2% 35%, 39% 35%);
 }
 .cafe { --c: var(--cafe); }
 .restaurant { --c: var(--restaurant); }
+.mk.cafe, .mk.restaurant {
+  border: 0;
+  clip-path: none;
+  background: transparent;
+  box-shadow: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--c);
+  font-size: 26px;
+  line-height: 28px;
+  text-align: center;
+  text-shadow: 0 0 4px var(--c), 0 0 10px var(--c), 0 0 16px var(--c);
+}
 .dot.route { --c: var(--route); width: 16px; height: 4px; border-radius: 2px; transform: none; }
 
 .mk { position: relative; width: 20px; height: 20px; padding: 0; background: var(--c);

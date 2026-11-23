@@ -23,7 +23,6 @@ const ROUTE = [
   { lat: 37.486984, lng: 126.798781, label: "후문(약학관)" },
 ];
 
-// type: "cctv" | "bell"(안심벨·비상벨) | "police"(경찰서·지구대) | "cafe"(카페) | "restaurant"(밥집)
 const PLACES = [
   { type: "cctv", name: "소사동 44-5", lat: 37.4841227, lng: 126.7937188, note: "경기도 부천시 원미구 소사동 44-5" },
   { type: "cctv", name: "소사동 249-1", lat: 37.4841648, lng: 126.7946962, note: "경기도 부천시 원미구 소사동 249-1" },

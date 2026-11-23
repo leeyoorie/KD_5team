@@ -3,10 +3,16 @@
   const TYPES = {
     cctv: "CCTV",
     bell: "안심벨",
-    police: "경찰서·지구대",
     cafe: "카페",
     restaurant: "밥집"
   };
+
+  if (!window.kakao || !window.kakao.maps) {
+    const map = $("#map");
+    map.innerHTML = '<div style="display:grid;place-items:center;height:100%;color:#94a1ba;text-align:center;padding:24px;">카카오 지도를 불러오지 못했습니다.<br>카카오 콘솔에서 이 주소를 등록했는지 확인해 주세요.<br>http://127.0.0.1:5500</div>';
+    return;
+  }
+
   const ll = (p) => new kakao.maps.LatLng(p.lat, p.lng);
 
   const map = new kakao.maps.Map($("#map"), { center: ll(CONFIG.center), level: CONFIG.level });
@@ -20,11 +26,14 @@
   }
 
   /* ---------- 마커 ---------- */
-  const groups = { cctv: [], bell: [], police: [], cafe: [], restaurant: [] };
+  const groups = { cctv: [], bell: [], cafe: [], restaurant: [] };
   PLACES.forEach((p) => {
     if (!groups[p.type]) return;
     const el = document.createElement("button");
     el.className = "mk " + p.type;
+    if (p.type === "cafe" || p.type === "restaurant") {
+      el.textContent = "★";
+    }
     el.setAttribute("aria-label", TYPES[p.type] + ": " + p.name);
     el.addEventListener("click", () => showSheet(p));
     const ov = new kakao.maps.CustomOverlay({ position: ll(p), content: el, zIndex: 3 });
