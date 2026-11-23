@@ -104,19 +104,61 @@
     });
   }
   let meOv;
-  $("#locBtn").addEventListener("click", async () => {
-    try {
-      const c = await getPos();
-      const pos = new kakao.maps.LatLng(c.latitude, c.longitude);
-      if (!meOv) {
-        const d = document.createElement("div"); d.className = "me";
-        meOv = new kakao.maps.CustomOverlay({ position: pos, content: d, zIndex: 4 });
-      }
-      meOv.setPosition(pos); meOv.setMap(map); map.panTo(pos);
-    } catch (e) {
-      toast("위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.");
+  let watchId = null;
+  const locBtn = $("#locBtn");
+
+  function updateMePosition(c) {
+    const pos = new kakao.maps.LatLng(c.latitude, c.longitude);
+    if (!meOv) {
+      const d = document.createElement("div"); d.className = "me";
+      meOv = new kakao.maps.CustomOverlay({ position: pos, content: d, zIndex: 4 });
     }
+    meOv.setPosition(pos);
+    meOv.setMap(map);
+    map.panTo(pos);
+  }
+
+  function stopLocationTracking() {
+    if (watchId !== null) {
+      navigator.geolocation.clearWatch(watchId);
+      watchId = null;
+    }
+    if (meOv) meOv.setMap(null);
+    locBtn.textContent = "내 위치";
+    locBtn.classList.remove("tracking");
+    locBtn.setAttribute("aria-pressed", "false");
+  }
+
+  locBtn.setAttribute("aria-pressed", "false");
+  locBtn.addEventListener("click", () => {
+    if (!navigator.geolocation) {
+      toast("이 브라우저에서는 위치 기능을 사용할 수 없어요.");
+      return;
+    }
+
+    if (watchId !== null) {
+      stopLocationTracking();
+      toast("실시간 위치 추적을 껐어요.");
+      return;
+    }
+
+    watchId = navigator.geolocation.watchPosition(
+      (p) => {
+        updateMePosition(p.coords);
+        locBtn.textContent = "추적 중 끄기";
+        locBtn.classList.add("tracking");
+        locBtn.setAttribute("aria-pressed", "true");
+      },
+      (e) => {
+        stopLocationTracking();
+        toast("위치를 가져오지 못했어요. 브라우저의 위치 권한을 확인해 주세요.");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 1000 }
+    );
+    locBtn.textContent = "위치 찾는 중";
   });
+
+  window.addEventListener("pagehide", stopLocationTracking);
 
   /* ---------- 보호자 연락처 (이 기기에만 저장) ---------- */
   const KEY = "safemap.guardians";
