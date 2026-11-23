@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>성심교정 안심지도</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="map"></div>
+
+<header class="top">
+  <h1>성심교정 안심지도</h1>
+  <div class="row" id="chips">
+    <button class="chip on" data-t="cctv"><i class="dot cctv"></i>CCTV <b></b></button>
+    <button class="chip on" data-t="bell"><i class="dot bell"></i>안심벨 <b></b></button>
+    <button class="chip on" data-t="police"><i class="dot police"></i>경찰서 <b></b></button>
+    <button class="chip on" data-t="cafe"><i class="dot cafe"></i>카페 <b></b></button>
+    <button class="chip on" data-t="restaurant"><i class="dot restaurant"></i>밥집 <b></b></button>
+    <button class="chip on" data-t="route"><i class="dot route"></i>후문 가는 길</button>
+  </div>
+  <div class="row views">
+    <button class="view" data-v="route">소사역 → 후문</button>
+    <button class="view" data-v="campus">캠퍼스 전체</button>
+  </div>
+</header>
+
+<footer class="bottom">
+  <button id="locBtn" class="fab" aria-label="내 위치 보기">내 위치</button>
+  <section id="sheet" class="sheet" hidden>
+    <div class="sheet-head"><span id="sType" class="tag"></span><button id="sClose" aria-label="닫기">닫기</button></div>
+    <h2 id="sName"></h2>
+    <p id="sNote"></p>
+  </section>
+  <p class="notice">공식 신고 시스템이 아닙니다. 위급할 땐 112에 직접 신고하세요.</p>
+  <div class="actions">
+    <a class="btn call" href="tel:112">112 신고</a>
+    <button class="btn guard" id="sendBtn">보호자에게 내 위치 보내기</button>
+    <button class="btn gear" id="setBtn" aria-label="보호자 연락처 설정">설정</button>
+  </div>
+</footer>
+
+<dialog id="dlg">
+  <h2>보호자 연락처</h2>
+  <p>위치 문자를 받을 번호를 입력하세요. 여러 명은 쉼표로 구분합니다. 이 기기에만 저장돼요.</p>
+  <input id="phones" type="tel" inputmode="tel" placeholder="010-1234-5678, 010-8765-4321" autocomplete="off">
+  <div class="dlg-btns">
+    <button id="dDel">삭제</button>
+    <button id="dClose">닫기</button>
+    <button id="dSave" class="primary">저장</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<!-- appkey 뒤에 본인의 카카오 JavaScript 키 -->
+<script src="//dapi.kakao.com/v2/maps/sdk.js?appkey=8d949017add73c55309cb5551cab0fd2"></script>
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
