@@ -2,7 +2,6 @@
   const $ = (s) => document.querySelector(s);
   const TYPES = {
     cctv: "CCTV",
-    bell: "안심벨",
     cafe: "카페",
     restaurant: "밥집"
   };
@@ -26,7 +25,7 @@
   }
 
   /* ---------- 마커 ---------- */
-  const groups = { cctv: [], bell: [], cafe: [], restaurant: [] };
+  const groups = { cctv: [], cafe: [], restaurant: [] };
   PLACES.forEach((p) => {
     if (!groups[p.type]) return;
     const el = document.createElement("button");
