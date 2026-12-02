@@ -3,7 +3,8 @@
   const TYPES = {
     cctv: "CCTV",
     cafe: "카페",
-    restaurant: "밥집"
+    restaurant: "밥집",
+    bus: "버스정류장"
   };
 
   if (!window.kakao || !window.kakao.maps) {
@@ -25,8 +26,8 @@
   }
 
   /* ---------- 마커 ---------- */
-  const groups = { cctv: [], cafe: [], restaurant: [] };
-  PLACES.forEach((p) => {
+  const groups = { cctv: [], cafe: [], restaurant: [], bus: [] };
+  function addMarker(p) {
     if (!groups[p.type]) return;
     const el = document.createElement("button");
     el.className = "mk " + p.type;
@@ -38,7 +39,70 @@
     const ov = new kakao.maps.CustomOverlay({ position: ll(p), content: el, zIndex: 3 });
     ov.setMap(map);
     groups[p.type].push(ov);
-  });
+  }
+  PLACES.forEach(addMarker);
+
+  /* ---------- 버스정류장: 가는 길 주변을 카카오맵에서 자동 검색 ---------- */
+  const BUS_RANGE = 60; // 가는 길에서 이 거리(m) 안의 정류장만 표시
+  function loadBusStops() {
+    const chip = document.querySelector('.chip[data-t="bus"]');
+    const done = () => {
+      if (chip && !chip.classList.contains("on")) groups.bus.forEach((o) => o.setMap(null));
+      const b = chip && chip.querySelector("b");
+      if (b) b.textContent = groups.bus.length;
+      if (!groups.bus.length) toast("가는 길 주변 버스정류장을 찾지 못했어요.");
+    };
+    if (!kakao.maps.services || ROUTE.length < 2) return done();
+
+    const M = 6371000, rad = Math.PI / 180, lat0 = ROUTE[0].lat * rad;
+    const xy = (p) => ({ x: p.lng * rad * M * Math.cos(lat0), y: p.lat * rad * M });
+    const gap = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+    // 가는 길을 약 80m 간격의 점으로 나눠 각 점 주변을 검색
+    const samples = [];
+    for (let i = 0; i < ROUTE.length - 1; i++) {
+      const a = ROUTE[i], b = ROUTE[i + 1];
+      const n = Math.max(1, Math.ceil(gap(xy(a), xy(b)) / 80));
+      for (let k = 0; k < n; k++) {
+        samples.push({ lat: a.lat + (b.lat - a.lat) * k / n, lng: a.lng + (b.lng - a.lng) * k / n });
+      }
+    }
+    samples.push(ROUTE[ROUTE.length - 1]);
+
+    const segs = ROUTE.slice(0, -1).map((a, i) => [xy(a), xy(ROUTE[i + 1])]);
+    const nearRoute = (p) => {
+      const q = xy(p);
+      return segs.some(([a, b]) => {
+        const dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+        let t = l ? ((q.x - a.x) * dx + (q.y - a.y) * dy) / l : 0;
+        t = Math.max(0, Math.min(1, t));
+        return Math.hypot(q.x - (a.x + t * dx), q.y - (a.y + t * dy)) <= BUS_RANGE;
+      });
+    };
+
+    const ps = new kakao.maps.services.Places();
+    const seen = new Set();
+    let pending = samples.length;
+    samples.forEach((s) => {
+      ps.keywordSearch("버스정류장", (data, status) => {
+        if (status === kakao.maps.services.Status.OK) {
+          data.forEach((d) => {
+            if (seen.has(d.id)) return;
+            if (!/정류장|정류소/.test(d.place_name) && !/버스/.test(d.category_name || "")) return;
+            const p = { lat: parseFloat(d.y), lng: parseFloat(d.x) };
+            if (!nearRoute(p)) return;
+            seen.add(d.id);
+            addMarker({ type: "bus", name: d.place_name, lat: p.lat, lng: p.lng, note: d.address_name || "" });
+          });
+        }
+        if (--pending === 0) done();
+      }, {
+        location: new kakao.maps.LatLng(s.lat, s.lng),
+        radius: 100,
+        sort: kakao.maps.services.SortBy.DISTANCE
+      });
+    });
+  }
 
   /* ---------- 경로 ---------- */
   const routeItems = [];
@@ -68,6 +132,8 @@
       (t === "route" ? routeItems : groups[t]).forEach((o) => o.setMap(on ? map : null));
     });
   });
+
+  loadBusStops();
 
   /* ---------- 보기 전환 ---------- */
   function view(name) {
@@ -106,7 +172,7 @@
   let watchId = null;
   const locBtn = $("#locBtn");
 
-  function updateMePosition(c) {
+  function updateMePosition(c, pan = true) {
     const pos = new kakao.maps.LatLng(c.latitude, c.longitude);
     if (!meOv) {
       const d = document.createElement("div"); d.className = "me";
@@ -114,7 +180,7 @@
     }
     meOv.setPosition(pos);
     meOv.setMap(map);
-    map.panTo(pos);
+    if (pan) map.panTo(pos);
   }
 
   function stopLocationTracking() {
@@ -158,6 +224,130 @@
   });
 
   window.addEventListener("pagehide", stopLocationTracking);
+
+  /* ---------- 소리 안내: 소사역까지 남은 거리를 음성으로 알려줘요 ---------- */
+  const GUIDE_NAME = (ROUTE[0] && ROUTE[0].label) || "소사역"; // 목적지 = 가는 길의 첫 점
+  const guideBtn = $("#guideBtn");
+  const G = { watch: null, wake: null, started: false, soon: false, nextMark: 0, lastSpoken: 0, lastOff: 0 };
+
+  // 경로 위 위치 계산 (미터 단위): 내 위치가 길에서 얼마나 떨어졌는지, 소사역까지 길을 따라 몇 m 남았는지
+  const GR = 6371000, GRAD = Math.PI / 180, GLAT0 = ROUTE[0].lat * GRAD;
+  const gxy = (lat, lng) => ({ x: lng * GRAD * GR * Math.cos(GLAT0), y: lat * GRAD * GR });
+  const GP = ROUTE.map((p) => gxy(p.lat, p.lng));
+  const GCUM = [0];
+  for (let i = 1; i < GP.length; i++) GCUM[i] = GCUM[i - 1] + Math.hypot(GP[i].x - GP[i - 1].x, GP[i].y - GP[i - 1].y);
+  function locateOnRoute(lat, lng) {
+    const q = gxy(lat, lng);
+    let best = { off: Infinity, along: 0 };
+    for (let i = 0; i < GP.length - 1; i++) {
+      const a = GP[i], b = GP[i + 1], dx = b.x - a.x, dy = b.y - a.y, l = dx * dx + dy * dy;
+      let u = l ? ((q.x - a.x) * dx + (q.y - a.y) * dy) / l : 0;
+      u = Math.max(0, Math.min(1, u));
+      const off = Math.hypot(q.x - (a.x + u * dx), q.y - (a.y + u * dy));
+      if (off < best.off) best = { off, along: GCUM[i] + u * Math.sqrt(l) };
+    }
+    return best;
+  }
+
+  const round10 = (n) => Math.max(10, Math.round(n / 10) * 10);
+  function say(text) {
+    G.lastSpoken = Date.now();
+    if (!("speechSynthesis" in window)) return;
+    try {
+      speechSynthesis.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "ko-KR"; u.rate = 0.95;
+      const v = speechSynthesis.getVoices().find((x) => /^ko/i.test(x.lang));
+      if (v) u.voice = v;
+      speechSynthesis.speak(u);
+    } catch (e) {}
+  }
+
+  function stopGuide(keepSpeech) {
+    if (G.watch !== null) { navigator.geolocation.clearWatch(G.watch); G.watch = null; }
+    try { if (G.wake) G.wake.release(); } catch (e) {}
+    G.wake = null;
+    if (!keepSpeech) { try { speechSynthesis.cancel(); } catch (e) {} }
+    guideBtn.textContent = "소리 안내 켜기";
+    guideBtn.classList.remove("tracking");
+    guideBtn.setAttribute("aria-pressed", "false");
+  }
+
+  function onGuideFix(c) {
+    if (c.accuracy > 100) return; // 위치 오차가 너무 크면 건너뜀
+    const first = !G.started;
+    updateMePosition(c, first);
+    const { off, along } = locateOnRoute(c.latitude, c.longitude);
+    const r = Math.round(along);
+    const now = Date.now();
+    guideBtn.textContent = GUIDE_NAME + "까지 " + r + "m · 끄기";
+
+    if (first) {
+      G.started = true;
+      if (off > 150) {
+        say("지금 위치가 안내 길에서 멀어요. 지도의 노란 길 근처에서 다시 켜 주세요.");
+        return stopGuide(true);
+      }
+      if (r <= 20) {
+        say(GUIDE_NAME + " 바로 앞이에요.");
+        return stopGuide(true);
+      }
+      G.nextMark = Math.floor((r - 1) / 100) * 100;
+      say("안심 귀갓길 안내를 시작할게요. " + GUIDE_NAME + "까지 약 " + round10(r) + "미터 남았어요. 제가 옆에서 같이 갈게요.");
+      return;
+    }
+    if (off > 80) { // 길에서 벗어남
+      if (now - G.lastOff > 30000) { G.lastOff = now; say("길에서 벗어났어요. 지도의 노란 길을 확인해 주세요."); }
+      return;
+    }
+    if (r <= 20) {
+      say(GUIDE_NAME + "에 도착했어요! 안전하게 잘 왔어요.");
+      return stopGuide(true);
+    }
+    if (r <= 60 && !G.soon) {
+      G.soon = true; G.nextMark = 0;
+      say("곧 도착해! " + GUIDE_NAME + "이 바로 앞이에요. 조금만 더 힘내요!");
+      return;
+    }
+    if (r > 60 && G.nextMark >= 100 && r <= G.nextMark) {
+      say(GUIDE_NAME + "까지 " + G.nextMark + "미터 남았어요.");
+      G.nextMark = Math.floor((r - 1) / 100) * 100;
+      return;
+    }
+    if (r > 60 && now - G.lastSpoken > 40000) { // 말이 없는 구간에도 가끔 안부
+      say("잘 가고 있어요. " + GUIDE_NAME + "까지 약 " + round10(r) + "미터 남았어요.");
+    }
+  }
+
+  function startGuide() {
+    if (!navigator.geolocation) return toast("이 브라우저에서는 위치 기능을 사용할 수 없어요.");
+    if (!("speechSynthesis" in window)) toast("이 브라우저는 음성 안내를 지원하지 않아요. 화면의 거리 표시만 보여드려요.");
+    Object.assign(G, { started: false, soon: false, nextMark: 0, lastOff: 0 });
+    say("안내를 시작할게요. 위치를 찾고 있어요."); // 눌렀을 때 바로 말해야 아이폰에서도 소리가 나요
+    guideBtn.textContent = "위치 찾는 중";
+    guideBtn.classList.add("tracking");
+    guideBtn.setAttribute("aria-pressed", "true");
+    G.watch = navigator.geolocation.watchPosition(
+      (p) => onGuideFix(p.coords),
+      (e) => {
+        if (e.code === 1) { stopGuide(); toast("위치 권한이 꺼져 있어요. 브라우저에서 위치를 허용해 주세요."); }
+      },
+      { enableHighAccuracy: true, timeout: 20000, maximumAge: 1000 }
+    );
+    try { // 안내 중에는 화면이 꺼지지 않게
+      if (navigator.wakeLock) navigator.wakeLock.request("screen").then((l) => { G.wake = l; }).catch(() => {});
+    } catch (e) {}
+  }
+
+  guideBtn.addEventListener("click", () => {
+    if (G.watch !== null) { stopGuide(); toast("소리 안내를 껐어요."); } else startGuide();
+  });
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible" && G.watch !== null && navigator.wakeLock) {
+      navigator.wakeLock.request("screen").then((l) => { G.wake = l; }).catch(() => {});
+    }
+  });
+  window.addEventListener("pagehide", () => stopGuide());
 
   /* ---------- 보호자 연락처 (이 기기에만 저장) ---------- */
   const KEY = "safemap.guardians";
